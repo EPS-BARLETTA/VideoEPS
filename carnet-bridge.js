@@ -1,4 +1,4 @@
-/* Connecteur « Carnet de bord » · version 2.1
+/* Connecteur « Carnet de bord » · version 2.2
  *
  * À copier à côté de la page de ton application et à charger avant son code, avec une balise script.
  * Mode d'emploi : LISEZMOI.md (même dossier du carnet).
@@ -15,7 +15,7 @@
   var embedded = window.parent !== window;
   var counter = 0, pending = {}, carnetOrigin = null;
   var results = {}, dirty = {}, timer = null, sending = Promise.resolve(), session = {id: 'seance', title: ''};
-  var closing = [], statusHandlers = [], groupHandlers = [], known = {students: [], groups: []};
+  var closing = [], statusHandlers = [], leaving = [], groupHandlers = [], known = {students: [], groups: []};
 
   function call(method, params, patient) {
     return new Promise(function (resolve, reject) {
@@ -71,6 +71,12 @@
     }
     // Retour au carnet : les derniers résultats partent avant la fermeture.
     if (data.carnetEvent === 'closing' && carnetOrigin) {
+      // Un travail non enregistré (vidéo, course en cours) : le carnet demande confirmation avant de fermer.
+      var held = data.force ? [] : leaving.map(function (fn) { return fn(); }).filter(Boolean);
+      if (held.length) {
+        window.parent.postMessage({carnetApp: 1, event: 'closed', n: data.n, hold: held.join('\n')}, carnetOrigin);
+        return;
+      }
       Promise.all(closing.map(function (fn) { return Promise.resolve().then(fn); })).then(flush).then(function () {
         window.parent.postMessage({carnetApp: 1, event: 'closed', n: data.n}, carnetOrigin);
       }, function (error) {
@@ -131,6 +137,8 @@
     },
     flush: flush,
     onClose: function (fn) { closing.push(fn); },
+    // fn renvoie une phrase si quelque chose serait perdu en quittant, sinon rien.
+    onLeave: function (fn) { leaving.push(fn); },
     onStatus: function (fn) { statusHandlers.push(fn); }
   };
 })();

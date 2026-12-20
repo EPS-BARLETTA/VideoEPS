@@ -1562,7 +1562,9 @@
     try {
       const hist = new Set(store.get("cc_history", []).map(h => h.id));
       const keys = await idb.keys();
-      const old = keys.filter(k => { const r = raceOfPid(k); return !hist.has(r) && r !== S.meta.date; });
+      // Dans le carnet, les photos des autres classes sont rangées au même endroit : on ne trie que les courses de celle-ci.
+      const mine = CarnetKit.on ? new Set(CarnetKit.get("races", [])) : null;
+      const old = keys.filter(k => { const r = raceOfPid(k); return !hist.has(r) && r !== S.meta.date && (!mine || mine.has(r)); });
       if (old.length) await idb.del(old);
     } catch(e){}
   }
@@ -1602,6 +1604,7 @@
       a.pid = S.meta.date + "_" + Math.round(a.t) + "_" + Math.random().toString(36).slice(2, 6);
       c.toBlob(b => {
         if (!b) return;
+        if (CarnetKit.on) { const r = raceOfPid(a.pid), seen = CarnetKit.get("races", []); if (!seen.includes(r)) CarnetKit.put("races", [...seen, r].slice(-300)); }
         if (S.arrivals.includes(a)) idb.put({ id:a.pid, blob:b }).catch(() => {});
         const url = URL.createObjectURL(b); S.photos.push(url);
         a.photo = url;
@@ -2100,6 +2103,8 @@
   };
 
   $("homeBtn").onclick = async () => { if (await leaveResults()) { show("setup"); renderHistory(); } };
+  if (CarnetKit.on) Carnet.onLeave(() => S.running ? "La course est en cours : le chrono et la vidéo s'arrêteraient." :
+    S.videoBlob && !S.videoSaved && !S.finishedFromHistory ? "La vidéo de cette course n'est pas enregistrée : elle serait perdue. Les temps et les photos sont gardés." : "");
   window.addEventListener("beforeunload", e => { if (S.running || (S.videoBlob && !S.videoSaved)) { e.preventDefault(); e.returnValue = ""; } });
   // page de garde, mode d'emploi
   let guideBack = "cover";

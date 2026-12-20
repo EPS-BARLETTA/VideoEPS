@@ -1,4 +1,4 @@
-const CACHE = 'videoseps-photo-finish-v19';
+const CACHE = 'videoseps-photo-finish-v20';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png',
   './portraits.js', './carnet-bridge.js', './carnet-kit.js', './portraits.css', './ocr/client/tesseract.min.js', './ocr/client/worker.min.js',

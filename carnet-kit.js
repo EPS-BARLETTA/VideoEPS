@@ -1,4 +1,4 @@
-/* Module « Carnet de bord » pour les applications où l'on tape le prénom d'un élève · version 1
+/* Module « Carnet de bord » pour les applications où l'on tape le prénom d'un élève · version 1.1
  *
  * À charger dans chaque page, juste après carnet-bridge.js et avant le code de l'application.
  *
@@ -93,6 +93,26 @@
     if (saveFns.length && !saveTimer) saveTimer = setTimeout(saved, 250);
     if (ready && !pushTimer) pushTimer = setTimeout(function () { push().catch(function (e) { window.Carnet.toast('Travail en cours non gardé · ' + e.message).catch(idle); }); }, 700);
   }
+
+  // Dans le carnet, une page d'impression ou un QR de l'application s'ouvre par-dessus, avec les mêmes données.
+  var openWindow = window.open;
+  window.open = function (url) {
+    var to; try { to = new URL(url, location.href); } catch (e) { to = null; }
+    if (!url || !to || to.origin !== location.origin) return openWindow.apply(window, arguments);
+    var dlg = document.createElement('dialog'), bar = document.createElement('div'), view = document.createElement('iframe');
+    dlg.className = 'ck-page';
+    dlg.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff;box-sizing:border-box';
+    bar.style.cssText = 'height:60px;box-sizing:border-box;display:flex;gap:8px;padding:6px 10px;background:#edf6f2';
+    view.style.cssText = 'display:block;width:100%;height:calc(100% - 60px);border:0;background:#fff';
+    [['← Retour', function () { dlg.close(); dlg.remove(); }], ['🖨 Imprimer ou PDF', function () { view.contentWindow.focus(); view.contentWindow.print(); }]].forEach(function (b) {
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = b[0]; x.onclick = b[1];
+      x.style.cssText = 'min-height:48px;margin:0;padding:0 16px;border:1px solid #9cc0b5;border-radius:10px;background:#fff;color:#143f35;font:650 16px system-ui';
+      bar.append(x);
+    });
+    dlg.oncancel = function (e) { e.preventDefault(); dlg.close(); dlg.remove(); };
+    view.src = to.href; dlg.append(bar, view); document.body.append(dlg); dlg.showModal();
+    return view.contentWindow;
+  };
 
   var saveFns = [], saveTimer = null;
   function saved() { clearTimeout(saveTimer); saveTimer = null; saveFns.forEach(function (fn) { fn(); }); }
