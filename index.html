@@ -507,6 +507,8 @@
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="./portraits.css">
+<script src="./carnet-bridge.js"></script>
+<script src="./carnet-kit.js" data-keep="cc_setup,cc_classes,cc_history"></script>
 </head>
 <body>
 
@@ -825,6 +827,8 @@
     for (const ch of t) h += (ch === ":" || ch === ".") ? '<i class="sep">' + ch + "</i>" : "<i>" + ch + "</i>";
     el.innerHTML = h;
   }
+  // Les photos prises depuis le carnet EPS sont rangées à part de celles de l'application seule.
+  const PHOTO_DB = CarnetKit.on ? "chrono-eps-carnet" : "chrono-eps";
   const store = {
     get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
     set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } }
@@ -876,6 +880,20 @@
     lines(saved.poolTxt).forEach(l => items.push({ line:l, g:0 }));
     if (items.length) S.classes.push({ id:"c" + Date.now(), name:saved.cls || "Ma classe", items });
     store.set("cc_classes", S.classes);
+  }
+  // Ouverte depuis le carnet EPS : la classe du jour, sans les absents ni les dispensés, avec les groupes du carnet.
+  function carnetClass(){
+    const old = S.classes[0], groups = CarnetKit.groups();
+    S.classes = [{ id:"carnet", name:CarnetKit.className, items:CarnetKit.students.filter(p => p.active).map(p => {
+      const g = groups.findIndex(t => t.students.includes(p.id)) + 1, before = old && old.items.find(x => x.cid === p.id);
+      return { line:p.name, cid:p.id, g:groups.length ? g : (before ? before.g : 0) };
+    }) }];
+    store.set("cc_classes", S.classes); saved.classId = "carnet"; S.classId = "carnet";
+  }
+  if (CarnetKit.on) {
+    carnetClass();
+    CarnetKit.onGroups(() => { if (S.running || !$("grp").classList.contains("hidden")) return; carnetClass(); renderSetup(); });
+    ["csvBtn","portraitImport","addNames","clsDel"].forEach(id => $(id).style.display = "none"); $("cName").readOnly = true;
   }
   S.classId = saved.classId || (S.classes[0] && S.classes[0].id) || "";
   S.opts.run = saved.run || "all";
@@ -940,7 +958,7 @@
   // élèves de la course : groupe choisi, ou toute la classe
   function runningRunners(){
     const c = curClass(); if (!c) return [];
-    return itemsRunning(c).map(x => { const n = itemName(x.line); return { id:"s" + c.items.indexOf(x), bib:n.bib, name:n.name, group:x.g || "" }; });
+    return itemsRunning(c).map(x => { const n = itemName(x.line); return { id:"s" + c.items.indexOf(x), bib:n.bib, name:n.name, group:x.g || "", cid:x.cid }; });
   }
   function runLabel(){
     const c = curClass(); if (!c || !groupsOf(c).length) return "";
@@ -976,7 +994,7 @@
     });
     const add = document.createElement("button"); add.className = "cls add"; add.textContent = "+ Nouvelle classe";
     add.onclick = () => openClass(null);
-    list.appendChild(add);
+    if (!CarnetKit.on) list.appendChild(add);
     const c = curClass();
     $("clsInfo").classList.toggle("hidden", !c);
     if (!c) return;
@@ -1524,7 +1542,7 @@
   const idb = (() => {
     let p = null;
     const open = () => p || (p = new Promise((res, rej) => {
-      const r = indexedDB.open("chrono-eps", 1);
+      const r = indexedDB.open(PHOTO_DB, 1);
       r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath:"id" });
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     }));
@@ -2100,6 +2118,17 @@
   });
 
   // ---------- historique ----------
+  // Chaque arrivée attribuée part dans la fiche de l'élève ; changer ou retirer un nom corrige les fiches.
+  function sendToCarnet(h){
+    if (!CarnetKit.on || h.meta.classId !== "carnet") return;
+    const first = h.arrivals.length ? h.arrivals[0].t : 0;
+    CarnetKit.sync("course" + h.id, h.arrivals.map((a, i) => {
+      const r = h.runners.find(x => x.id === a.runnerId);
+      let place = i; while (place > 0 && h.arrivals[place].tie) place--;
+      return r && r.cid ? { who:[r.cid], title:h.meta.title || "Course", summary:(h.meta.title ? h.meta.title + " · " : "") + fmt(a.t),
+        badges:["Place " + (place + 1) + " / " + h.arrivals.length, h.meta.group || "", a.t > first ? "Écart " + fmtGap(a.t - first) : ""] } : null;
+    }).filter(Boolean));
+  }
   function saveToHistory(){
     const hist = store.get("cc_history", []);
     const arrivals = S.arrivals.map(a => { const o = Object.assign({}, a); delete o.photo; return o; });
@@ -2107,6 +2136,7 @@
     const i = hist.findIndex(h => h.id === entry.id);
     if (i >= 0) hist[i] = entry; else hist.unshift(entry);
     store.set("cc_history", hist.slice(0, 60));
+    sendToCarnet(entry);
   }
   function renderHistory(){
     const hist = store.get("cc_history", []);
@@ -2147,6 +2177,7 @@
   renderHistory();
   setClock($("clock"), 0);
   purgePhotos();
+  if (CarnetKit.newDay) { store.get("cc_history", []).forEach(sendToCarnet); CarnetKit.settle(); }
 
   // ---------- hors connexion ----------
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;

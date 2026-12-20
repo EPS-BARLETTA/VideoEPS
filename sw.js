@@ -1,7 +1,7 @@
-const CACHE = 'videoseps-photo-finish-v18';
+const CACHE = 'videoseps-photo-finish-v19';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png',
-  './portraits.js', './portraits.css', './ocr/client/tesseract.min.js', './ocr/client/worker.min.js',
+  './portraits.js', './carnet-bridge.js', './carnet-kit.js', './portraits.css', './ocr/client/tesseract.min.js', './ocr/client/worker.min.js',
   './ocr/core/tesseract-core-lstm.js', './ocr/client/tesseract-core-lstm.wasm', './ocr/lang/fra.traineddata.gz',
 ];
 self.addEventListener('install', event => {
